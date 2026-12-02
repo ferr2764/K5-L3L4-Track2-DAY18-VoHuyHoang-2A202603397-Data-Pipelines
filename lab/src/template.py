@@ -276,22 +276,29 @@ def run_slot_hygiene_drill(
     wal_alert_threshold_bytes: int = 32768,
     noise_writes: int = 12,
 ) -> Dict[str, Any]:
-    """TODO 6: Simulate stopped connector -> WAL retention alert -> recovery via heartbeat & drop slot.
+    db = SourceDatabase()
+    slot_name = "logix_cod_slot"
+    db.create_replication_slot(slot_name, start_lsn=0)
 
-    Steps:
-        1. Create SourceDatabase and replication slot "logix_cod_slot" at LSN 0.
-        2. Pause connector (`pause_connector`), then generate non-CDC WAL load (`write_noise_events`).
-        3. Measure `lag_while_paused_bytes` and check `alert_triggered = lag_while_paused_bytes > wal_alert_threshold_bytes`.
-        4. Recovery A (Heartbeat): `resume_connector` -> `emit_heartbeat` -> measure `lag_after_heartbeat_bytes`.
-        5. Recovery B (Long-term stop): `drop_replication_slot` -> `reclaim_wal` -> measure `retained_wal_after_drop_bytes`.
-    """
-    # TODO 6: Replace placeholder with Slot Hygiene drill implementation.
-    _ = (wal_alert_threshold_bytes, noise_writes)
+    db.pause_connector(slot_name)
+    db.write_noise_events(count=noise_writes, bytes_each=4096)
+
+    lag_while_paused = db.get_slot_lag_bytes(slot_name)
+    alert_triggered = lag_while_paused > wal_alert_threshold_bytes
+
+    db.resume_connector(slot_name)
+    db.emit_heartbeat(slot_name)
+    lag_after_hb = db.get_slot_lag_bytes(slot_name)
+
+    db.drop_replication_slot(slot_name)
+    db.reclaim_wal()
+    retained_after_drop = db.total_retained_wal_bytes()
+
     return {
-        "lag_while_paused_bytes": 0,
-        "alert_triggered": False,
-        "lag_after_heartbeat_bytes": -1,
-        "retained_wal_after_drop_bytes": -1,
+        "lag_while_paused_bytes": lag_while_paused,
+        "alert_triggered": alert_triggered,
+        "lag_after_heartbeat_bytes": lag_after_hb,
+        "retained_wal_after_drop_bytes": retained_after_drop,
     }
 
 
@@ -303,28 +310,47 @@ def check_schema_evolution_backward(
     subject: str,
     candidate_schema: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """TODO 7: Validate `candidate_schema` against the latest registered schema under BACKWARD compatibility.
+    prev_schema = registry.get_latest_schema(subject)
+    if prev_schema is None:
+        ver = registry.register_raw(subject, candidate_schema)
+        return {
+            "compatible": True,
+            "registered_version": ver,
+            "breaking_fields": [],
+            "reasons": [],
+        }
 
-    BACKWARD rules (new consumer reading old producer data):
-        - If no previous schema exists for `subject`: compatible=True, register and return.
-        - Adding a new field WITH a `"default"` key (or `required=False` with default): ALLOWED.
-        - Adding a new field WITHOUT `"default"` when `required=True`: BREAKING (reject).
-        - Changing an existing field's `"type"`: BREAKING (reject).
-        - If compatible, register via `registry.register_raw(subject, candidate_schema)`.
+    prev_fields = {f["name"]: f for f in prev_schema.get("fields", [])}
+    breaking_fields: List[str] = []
+    reasons: List[str] = []
 
-    Expected return keys:
-        - compatible: bool
-        - registered_version: Optional[int]
-        - breaking_fields: List[str]
-        - reasons: List[str]
-    """
-    # TODO 7: Implement BACKWARD compatibility check.
-    _ = (registry, subject, candidate_schema)
+    for field in candidate_schema.get("fields", []):
+        name = field["name"]
+        if name not in prev_fields:
+            if field.get("required", False) and "default" not in field:
+                breaking_fields.append(name)
+                reasons.append(f"New required field '{name}' has no default value")
+        else:
+            old_type = prev_fields[name].get("type")
+            new_type = field.get("type")
+            if new_type != old_type:
+                breaking_fields.append(name)
+                reasons.append(f"Field '{name}' changed type from '{old_type}' to '{new_type}'")
+
+    if breaking_fields:
+        return {
+            "compatible": False,
+            "registered_version": None,
+            "breaking_fields": breaking_fields,
+            "reasons": reasons,
+        }
+
+    ver = registry.register_raw(subject, candidate_schema)
     return {
-        "compatible": False,
-        "registered_version": None,
+        "compatible": True,
+        "registered_version": ver,
         "breaking_fields": [],
-        "reasons": ["Not implemented yet"],
+        "reasons": [],
     }
 
 
