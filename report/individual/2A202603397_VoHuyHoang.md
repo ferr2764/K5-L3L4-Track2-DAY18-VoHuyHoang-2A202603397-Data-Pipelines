@@ -6,7 +6,7 @@
 - MSSV: 2A202603397
 - Lớp: L3 - Track 2 - H201
 - Repo bài nộp: https://github.com/ferr2764/K5-L3L4-Track2-DAY18-VoHuyHoang-2A202603397-Data-Pipelines
-- Commit được nộp: 
+- Commit được nộp: 16b5766bef0a63cc68aeb1d0d963f0ab2a30a074
 - Python, hệ điều hành và phiên bản dependency thực tế: Python 3.12.10, Windows (win32), `pytest-8.4.2`, `pluggy-1.7.0`
 
 ## 2. Tóm tắt cách làm
