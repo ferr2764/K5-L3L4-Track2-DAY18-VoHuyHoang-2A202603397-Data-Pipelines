@@ -4,10 +4,10 @@
 
 ## 1. Thông tin
 
-- Họ và tên:
-- MSSV:
-- Lớp:
-- Repo bài nộp:
+- Họ và tên: Võ Huy Hoàng
+- MSSV: 2A202603397
+- Lớp: L3 - Track 2 - H201
+- Repo bài nộp: https://github.com/ferr2764/K5-L3L4-Track2-DAY18-VoHuyHoang-2A202603397-Data-Pipelines
 - Commit được nộp:
 - Python, hệ điều hành và phiên bản dependency thực tế:
 
